@@ -20,10 +20,20 @@ for suite in states broken; do
 done
 
 cc -O2 -Wall -Wextra -Werror -o "$work/sampler" ../src/sampler.c -lm; check "the sampler builds without warnings" "$([[ $? == 0 ]] && echo true)"
+# Laptops with batteries of their own making, in $work/$sys.
+make_battery() { mkdir -p "$work/$sys/power_supply/$1"; for pair in "${@:2}"; do echo "${pair#*=}" >"$work/$sys/power_supply/$1/${pair%%=*}"; done; }
+make_laptop() { cc -O2 -Wall -Wextra -Werror -DSYS="\"$work/$sys/\"" -o "$work/$sys.sampler" ../src/sampler.c -lm; }
+sys=unplug; make_battery BAT0 type=Battery status=Charging power_now=12000000; make_laptop
+"$work/unplug.sampler" 100 100 1000 >"$work/unplugged" & unplug=$!
+{ sleep 1; sys=unplug make_battery BAT0 status=Discharging; } &
+
 # Meanwhile: memory is surely above 10%, and nothing here draws 1000 W.
 timeout 5 "$work/sampler" 100 10 1000 >"$work/low" & low=$!
 line=$(timeout 1 "$work/sampler" 85 88 24 | head -1)
 check "the sampler speaks within a second: $line" "$([[ $line =~ ^1\ [0-9]+\ [0-9]+\ (-1|[0-9]+)\ [0-7]$ ]] && echo true)"
+
+check "it does without limits, as after an update" "$(timeout 1 "$work/sampler" | grep -c . | grep -qx 0 || echo true)"
+check "its own limits are those of the manifest" "$(grep -qF "limit[COUNT] = { $(jq -r '.barWidget.defaults | "\(.cpuHigh), \(.memoryHigh), \(.powerHigh)"' ../manifest.json) }" ../src/sampler.c && echo true)"
 
 # It must not outlive the shell. A stand-in parent is killed outright.
 bash -c '"$0" 85 88 24 >/dev/null & echo $! >"$1"; wait' "$work/sampler" "$work/pid" & parent=$!
@@ -44,6 +54,21 @@ kill "${named[@]}"; wait "${named[@]}" 2>/dev/null
 check "a path goes by its last part" "$(grep -qP '^app\tpathy\t' <<<"$names" && echo true)"
 check "a numbered worker goes by its first" "$(grep -qP '^app\tslashy\t' <<<"$names" && echo true)"
 
+# Watts, amperes and volts, a second battery, and a mouse that is none of our
+# business.
+sys=laptop; mkdir "$work/laptop"; make_laptop
+sed -E "s#/sys/class/(hwmon|power_supply)#$work/laptop/\1#g" ../src/collect.awk >"$work/laptop.awk"
+watts() { echo "$(timeout 1 "$work/laptop.sampler" 85 88 24 | head -1 | cut -d' ' -f4) $({ echo; } | gawk -b -f "$work/laptop.awk" | awk -F'\t' '$1 == "pow" { print $2 }')"; }
+check "a desktop has no power" "$([[ $(watts) == "-1 -1" ]] && echo true)"
+make_battery mouse type=Battery scope=Device status=Discharging power_now=5000000
+check "a mouse's battery doesn't count" "$([[ $(watts) == "-1 -1" ]] && echo true)"
+make_battery BAT0 type=Battery status=Discharging power_now=12000000 voltage_now=11000000
+check "a battery that tells watts" "$([[ $(watts) == "12 12" ]] && echo true)"
+make_battery BAT1 type=Battery scope=System status=Discharging current_now=-500000 voltage_now=8000000
+check "two at once, one in amperes and negative" "$([[ $(watts) == "16 16" ]] && echo true)"
+make_battery BAT0 status="Not charging"; make_battery BAT1 status=Charging
+check "none while plugged in" "$([[ $(watts) == "-1 -1" ]] && echo true)"
+
 # The way out on a network with IPv6 only, from a list of routes made up here.
 iface=$(ls /sys/class/net | grep -vx lo | head -1)
 printf '%s 00 %s 00 fe80 00000400 1 0 00000003 %s\n' $(printf '0%.0s' {1..32}) $(printf '0%.0s' {1..32}) "$iface" >"$work/route6"
@@ -55,6 +80,9 @@ check "the card gets every core" "$([[ $(awk -F'\t' '$1 == "cpu" { print NF - 2 
 check "the card gets five apps" "$([[ $(grep -c '^app' <<<"$report") == 5 ]] && echo true)"
 
 wait $low
+for (( i = 0; i < 40; i++ )); do [[ $(wc -l <"$work/unplugged") -ge 2 && $(tail -1 "$work/unplugged" | cut -d' ' -f4) == 12 ]] && break; sleep 0.2; done
+kill $unplug; wait $unplug 2>/dev/null
+check "unplugging shows by itself: $(tail -1 "$work/unplugged")" "$([[ $(head -1 "$work/unplugged" | cut -d' ' -f4) == -1 && $(tail -1 "$work/unplugged" | cut -d' ' -f4) == 12 ]] && echo true)"
 check "a limit that was set makes memory high after three samples: $(tail -1 "$work/low")" "$([[ $(head -1 "$work/low") == *" 0" ]] && (( $(tail -1 "$work/low" | cut -d' ' -f5) & 2 )) && echo true)"
 check "manifest.json and Logic.qml have the same limits" "$(jq -r '.barWidget | .defaults as $d | .schema[] | select(.type == "integer") | "\(.key): [\($d[.key]), \(.min), \(.max)]\(if .defaultValue == $d[.key] then "" else "!" end)"' ../manifest.json | while read -r l; do grep -qF "$l" ../src/Logic.qml || echo "$l"; done | grep -q . || echo true)"
 

@@ -31,7 +31,7 @@ Panel {
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
-  // CPU and memory as shares of the whole; watts are -1 without a sensor.
+  // CPU and memory as shares of the whole; watts are -1 when nothing measures them.
   property real cpu: 0
   property real mem: 0
   property real watts: -1
@@ -205,7 +205,7 @@ Panel {
         if (!root.opened || report.cpu < 0) return
         root.cpu = report.cpu
         root.mem = logic.clamp(report.used / report.total)
-        if (report.watts >= 0) root.watts = report.watts
+        root.watts = report.watts
         root.known = true
       }
     }

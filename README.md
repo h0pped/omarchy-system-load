@@ -56,14 +56,29 @@ After changing the code, run `omarchy restart shell`: the running shell keeps th
 
 Reading files and drawing inside the shell are what cost, so it does little of either.
 
-- `src/sampler.c` reads `/proc/stat`, `/proc/meminfo` and one power sensor every two seconds, outside the shell. It prints a line only when the bar should change, so the shell sleeps through the rest. It is built on first use into `~/.cache/h0pped.system-load`, takes about 0.005% of one core and 0.2 MB, and ends with the shell.
+- `src/sampler.c` reads `/proc/stat`, `/proc/meminfo` and a power sensor every two seconds, outside the shell. It prints a line only when the bar should change, so the shell sleeps through the rest. It is built on first use into `~/.cache/h0pped.system-load`, takes about 0.005% of one core and 0.2 MB, and ends with the shell.
 - Changes under 4% CPU, 2% memory or 2 W aren't drawn, and small ones wait up to eight seconds. Large ones show at the next sample. The open card has the exact numbers.
 - Nothing runs while the screen is locked, nor while the bar is hidden or under a fullscreen window, unless the card is open there.
 - `src/collect.awk` gathers the card's details and only runs while the card is open or the pointer rests on the widget.
 
 All in all about 0.05% of one core on an M1 Air with bars or numbers. Graphs cost about twice that, as they have to be drawn again to move.
 
-Power needs a sensor named "Total System Power", as on Apple silicon Macs. Without one, it is left out.
+## Power
+
+- **Apple silicon Macs** measure everything they draw, plugged in or not.
+- **Other laptops** only know what the battery gives, so power shows while they run on battery and goes away when they are plugged in. It is read every six seconds.
+- **Desktops** have nothing that measures it, so power is left out.
+
+It has been used on an M1 Air only. The battery part is tested with made-up batteries.
+
+## Remove
+
+```bash
+omarchy plugin remove h0pped.system-load
+rm -r ~/.cache/h0pped.system-load
+```
+
+The second line deletes the built sampler. Nothing else is left behind.
 
 ## Tests
 

@@ -67,6 +67,11 @@ ShellRoot {
         check("its graph gets samples", w.changes.length > 0 && w.changes[0].tick < 100, true)
         w.close()
         check("and it rests again", [w.awake, w.graphShown], [false, false])
+        w.show({ cpu: 0.2, mem: 0.6, watts: -1, hot: 0 })
+        check("without watts there is no power", w.hasPower, false)
+        w.settings = { mode: "bars" }
+        bar.vertical = true
+        check("it stands up in a vertical bar", [w.vertical, w.implicitHeight > 1.5 * w.implicitWidth], [true, true])
       }
     ],
     broken: [

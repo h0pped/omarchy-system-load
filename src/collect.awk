@@ -11,6 +11,18 @@ function first(path,   line) {
   return line
 }
 
+# What the batteries give, as in sampler.c, or -1 while none does.
+function drain(   i, dir, micro, watts) {
+  for (i = 1; i <= batteries; i++) {
+    dir = battery[i]
+    if (first(dir "status") != "Discharging") continue
+    micro = first(dir "power_now") + 0
+    if (!micro) micro = first(dir "current_now") * first(dir "voltage_now") / 1e6
+    watts += (micro < 0 ? -micro : micro) / 1e6
+  }
+  return watts > 0 ? watts : -1
+}
+
 BEGIN {
   OFS = "\t"
   while ((getline line < "/proc/self/smaps") > 0)
@@ -32,6 +44,11 @@ BEGIN {
     }
     for (t = 1; t <= 3 && !power; t++)
       if (first(dir "power" t "_label") == "Total System Power") power = dir "power" t "_input"
+  }
+  while (!power && (getline entry < "/sys/class/power_supply") > 0) {
+    split(entry, part, "/")
+    dir = "/sys/class/power_supply/" part[2] "/"
+    if (part[2] !~ /^\./ && first(dir "type") == "Battery" && first(dir "scope") != "Device") battery[++batteries] = dir
   }
 }
 
@@ -59,7 +76,7 @@ BEGIN {
   }
   close("/proc/meminfo")
   print "mem", size["MemTotal:"] - size["MemAvailable:"], size["MemTotal:"], size["SwapTotal:"] - size["SwapFree:"], size["SwapTotal:"]
-  if (power) print "pow", first(power) / 1e6
+  print "pow", power ? first(power) / 1e6 : drain()
 
   delete cpu; delete rss; delete pids
   while ((getline entry < "/proc") > 0) {

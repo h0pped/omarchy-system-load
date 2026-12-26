@@ -18,3 +18,17 @@ for name in bars numbers graphs high card; do
   [[ $name == card ]] && fit=(-resize 1000x)
   magick "$SHOTS/$name.png" "${fit[@]}" -strip +dither -colors 128 "PNG8:../screenshots/$name.png"
 done
+
+# The one the plugin marketplace shows: every look beside the card.
+font=$(fc-match -f '%{file}' monospace:bold)
+word() { magick -background none -fill "$1" -font "$font" -pointsize "$2" "label:$3" "$SHOTS/$4.png"; }
+word white 66 "System Load" title
+word '#9a9a9a' 27 "CPU, memory and power in the bar" subtitle
+place=(\( "$SHOTS/title.png" \) -geometry +80+110 -composite \( "$SHOTS/subtitle.png" \) -geometry +84+210 -composite)
+y=330
+for name in bars numbers graphs high; do
+  place+=(\( "../screenshots/$name.png" -resize 780x -bordercolor '#4a4a4a' -border 2 \) -geometry +80+$y -composite)
+  y=$((y + 150))
+done
+magick -size 1600x1000 xc:'#1b1b1b' "${place[@]}" \( ../screenshots/card.png -resize x920 \) -geometry +1000+40 -composite \
+  -strip +dither -colors 160 PNG8:../preview.png
