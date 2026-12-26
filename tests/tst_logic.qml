@@ -9,6 +9,7 @@ TestCase {
   name: "logic"
 
   Logic { id: logic }
+  Graph { id: graph; height: 12 }
 
   function same(actual, expected) { compare(JSON.stringify(actual), JSON.stringify(expected)) }
   function change(tick, cpu) { return { tick: tick, cpu: cpu, mem: 0.5, watts: 15, hot: 0 } }
@@ -66,6 +67,29 @@ TestCase {
     same([report.watts, report.load, report.down, report.up, report.temps.length], [8.5, 1.5, 3, 4, 1])
     same([report.apps.length, report.apps[0].name], [5, "<img src=x>"])
     same(logic.parseReport("").load, -1)
+  }
+
+  // Every sample has to be on screen, however few pixels there are.
+  function test_a_graph_never_drops_a_spike() {
+    [[26, 1], [20, 1], [33, 1.6666666], [26, 2], [400, 1]].forEach(function(size) {
+      graph.width = size[0]
+      graph.pixelRatio = size[1]
+      verify(graph.width / graph.columns * graph.pixelRatio >= 0.999, "a pixel each at " + size)
+      for (var spike = 0; spike < 31; spike++) {
+        var samples = Array(31).fill(0.1)
+        samples[spike] = 1
+        graph.samples = samples
+        var seen = false
+        for (var c = 0; c < graph.columns; c++) seen = seen || graph.level(c) === 1
+        verify(seen, "sample " + spike + " at " + size)
+      }
+    })
+    graph.samples = [0.5]
+    same([graph.level(0), graph.level(graph.columns - 1)], [-1, 0.5])
+  }
+
+  function test_rows_of_cores() {
+    same([0, 1, 8, 16, 20, 24, 64, 96, 128].map(function(n) { return logic.perRow(n, 16) }), [1, 1, 8, 16, 10, 12, 16, 16, 16])
   }
 
   function test_sizes() {

@@ -1,0 +1,24 @@
+#!/bin/bash
+# tests/invisible FILE.qml: runs it beside links to Omarchy's shell, on a screen
+# nobody sees, and prints what it logged. Programs in $BIN go before the real
+# ones.
+here=$(cd "$(dirname "$0")" && pwd)
+for tool in sway quickshell; do
+  command -v $tool >/dev/null || { echo "ERROR this needs $tool"; exit 1; }
+done
+export PLUGIN=$(realpath "$here/..") OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+mkdir "$work/shell"
+for file in "$OMARCHY_PATH"/shell/*; do ln -s "$file" "$work/shell/"; done
+rm "$work/shell/shell.qml"; cp "$here/$1" "$work/shell/shell.qml"; cp "$here/Bar.qml" "$work/shell/StandInBar.qml"
+cat >"$work/sway" <<C
+xwayland disable
+output HEADLESS-1 resolution 4608x2880 scale 3
+exec sh -c 'PATH=${BIN:-/nowhere}:$PATH timeout 25 quickshell -p $work/shell --no-color >$work/log 2>&1; swaymsg exit'
+C
+env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u SWAYSOCK \
+  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 35 sway -c "$work/sway" >/dev/null 2>&1
+grep -oE '(PASS|FAIL|DONE) .*' "$work/log"
+# The shell's own warnings are no concern of ours; the plugin's are.
+grep -E "WARN|ERROR" "$work/log" | grep -E "$PLUGIN/|shell.qml|qml: ERROR"
+true

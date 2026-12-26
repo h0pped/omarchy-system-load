@@ -42,23 +42,23 @@ Column {
       gap: Style.space(2)
     }
 
-    // One level for each core.
-    Row {
-      id: coreRow
+    // One level for each core, in even rows of at most sixteen.
+    Grid {
+      id: coreGrid
       width: parent.width
       spacing: Style.space(4)
-      readonly property int count: Math.max(1, root.report.cores.length)
+      columns: root.load.logic.perRow(root.report.cores.length, 16)
 
       Repeater {
         model: root.report.cores.length
         Track {
           required property int index
-          width: (coreRow.width - coreRow.spacing * (coreRow.count - 1)) / coreRow.count
+          width: (coreGrid.width - coreGrid.spacing * (coreGrid.columns - 1)) / coreGrid.columns
           value: root.report.cores[index] || 0
         }
       }
       // Keeps the height until the first reading.
-      Track { visible: root.report.cores.length === 0; width: coreRow.width; value: 0 }
+      Track { visible: root.report.cores.length === 0; width: coreGrid.width; value: 0 }
     }
   }
 

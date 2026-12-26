@@ -1,0 +1,20 @@
+#!/bin/bash
+# Retakes the README's pictures in the current theme, on an invisible screen and
+# with made-up numbers. Needs sway, ImageMagick and Omarchy itself.
+cd "$(dirname "$0")" || exit 1
+command -v magick >/dev/null || { echo "The pictures need ImageMagick."; exit 1; }
+SHOTS=$(mktemp -d); export SHOTS; trap 'rm -rf "$SHOTS"' EXIT
+
+# A stand-in, so that this machine's own numbers stay out of the pictures.
+mkdir "$SHOTS/bin"; export BIN=$SHOTS/bin
+printf '#!/bin/sh\n' >"$BIN/df"; chmod +x "$BIN/df"
+./invisible screenshots.qml
+
+mkdir -p ../screenshots
+for name in bars numbers graphs high card; do
+  [[ -s $SHOTS/$name.png ]] || { echo "No picture of $name."; exit 1; }
+  # The bar's all at one scale, in the middle of a strip of bar.
+  fit=(-resize x132 -background "$(magick "$SHOTS/$name.png" -format '%[pixel:p{0,0}]' info:)" -gravity center -extent 900x132)
+  [[ $name == card ]] && fit=(-resize 1000x)
+  magick "$SHOTS/$name.png" "${fit[@]}" -strip +dither -colors 128 "PNG8:../screenshots/$name.png"
+done

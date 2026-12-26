@@ -83,8 +83,11 @@ BEGIN {
       spent = pid in before && ticks >= before[pid] ? ticks - before[pid] : ticks
       before[pid] = ticks
       pages[pid] = part[22]
-      sub(/\/.*/, "", name)
       gsub(/[[:cntrl:]]/, " ", name)
+      # A path goes by its last part, "worker/3" by its first.
+      short = name
+      if (!sub(/^\/.*\//, "", short) && !sub(/^\//, "", short)) sub(/\/.*/, "", short)
+      if (short != "") name = short
       called[pid] = name
     }
     name = called[pid]
@@ -109,6 +112,14 @@ BEGIN {
     if (part[2] == "00000000") { iface = part[1]; break }
   }
   close("/proc/net/route")
+  # On a network with IPv6 only, the way out is listed elsewhere.
+  if (iface == "") {
+    while ((getline line < "/proc/net/ipv6_route") > 0) {
+      split(line, part)
+      if (part[1] ~ /^0+$/ && part[2] == "00" && part[10] != "lo") { iface = part[10]; break }
+    }
+    close("/proc/net/ipv6_route")
+  }
   if (iface != "") {
     dir = "/sys/class/net/" iface "/statistics/"
     rx = first(dir "rx_bytes"); tx = first(dir "tx_bytes")

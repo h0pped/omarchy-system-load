@@ -5,6 +5,7 @@
   "power": "Power",
   "tooltip": "CPU %1 · Memory %2",
   "tooltip.power": "CPU %1 · Memory %2 · Power %3",
+  "tooltip.failed": "The load can't be read. Is gcc installed?",
   "ofGb": "%1 of %2 GB",
   "load": "Load average",
   "swap": "Swap",

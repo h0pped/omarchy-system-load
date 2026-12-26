@@ -38,9 +38,12 @@ Panel {
   property int hot: 0
   readonly property bool hasPower: watts >= 0
 
-  readonly property string cpuText: percent(cpu)
-  readonly property string memText: percent(mem)
-  readonly property string powText: Commons.I18n.formatNumber(Math.round(watts)) + "W"
+  // False until the first reading, and when the sampler can't run.
+  property bool known: false
+
+  readonly property string cpuText: known ? percent(cpu) : "–"
+  readonly property string memText: known ? percent(mem) : "–"
+  readonly property string powText: known ? Commons.I18n.formatNumber(Math.round(watts)) + "W" : "–"
 
   function percent(share) { return Commons.I18n.formatNumber(Math.round(share * 100)) + "%" }
 
@@ -64,16 +67,19 @@ Panel {
 
   // ---------- The load ----------
 
-  readonly property bool awake: !(underFullscreen || (bar && (bar.barHidden || bar.sessionLocked)))
+  // The card can be open while the bar can't be seen, but not on a locked screen.
+  readonly property bool locked: !!(bar && bar.sessionLocked)
+  readonly property bool awake: !locked && (opened || !(underFullscreen || (bar && bar.barHidden)))
 
   Process {
-    running: root.awake
+    running: root.awake && !root.failed
     // Builds it first if there is no build yet, or one older than the source.
     command: ["sh", "-c", 'dir=${XDG_CACHE_HOME:-$HOME/.cache}/h0pped.system-load; '
       + '[ "$dir/sampler" -nt "$1" ] || { mkdir -p "$dir" && cc -O2 -o "$dir/new.$$" "$1" -lm && mv "$dir/new.$$" "$dir/sampler"; }; '
       + 'exec "$dir/sampler"', "sh", root.file("sampler.c")]
     // It counts its samples from zero again.
     onStarted: root.changes.length = 0
+    onExited: if (root.awake) root.fail()
     stdout: SplitParser {
       onRead: function(line) {
         var sample = logic.parseSample(line)
@@ -82,6 +88,22 @@ Panel {
     }
   }
 
+  // It only ends by itself when it couldn't be built or was killed. Old numbers
+  // would pass for current ones, so they go, and it is tried again: soon at
+  // first, then ever less often.
+  property bool failed: false
+  property int failures: 0
+  function fail() {
+    failed = true
+    known = false
+    hot = 0
+    changes.length = 0
+    revision++
+    retry.interval = Math.min(300000, 5000 * Math.pow(2, failures++))
+    retry.restart()
+  }
+  Timer { id: retry; onTriggered: root.failed = false }
+
   // Changed in place; `revision` tells the graphs.
   readonly property var changes: []
   property int revision: 0
@@ -89,8 +111,11 @@ Panel {
 
   function take(sample) {
     heardAt = Date.now()
+    failures = 0
     logic.remember(changes, sample)
-    show(sample)
+    // The open card has exact numbers, which the bar then shows too.
+    if (opened && known) hot = sample.hot
+    else show(sample)
     revision++
     if (graphShown) scroll.restart()
   }
@@ -100,6 +125,7 @@ Panel {
     mem = sample.mem
     watts = sample.watts
     hot = sample.hot
+    known = true
   }
 
   // The sampler's count now: it goes on while there is nothing to report.
@@ -145,11 +171,13 @@ Panel {
     if (opened) panelLoader.active = true
     // Back from the card's numbers to what the sampler takes to be showing.
     else if (changes.length > 0) show(changes[changes.length - 1])
+    else known = false
   }
 
+  readonly property bool gathering: !locked && (opened || expected)
   Process {
     id: collector
-    running: root.opened || root.expected
+    running: root.gathering
     command: ["gawk", "-b", "-f", root.file("collect.awk")]
     stdinEnabled: true
     stdout: SplitParser {
@@ -162,6 +190,7 @@ Panel {
         root.cpu = report.cpu
         root.mem = logic.clamp(report.used / report.total)
         if (report.watts >= 0) root.watts = report.watts
+        root.known = true
       }
     }
     onStarted: { write("\n"); again.restart() }
@@ -194,7 +223,8 @@ Panel {
     hasVisualContent: true
     fixedWidth: root.vertical ? -1 : pieces.width + Style.space(6)
     fixedHeight: root.vertical ? pieces.height + Style.space(6) : -1
-    tooltipText: root.hasPower
+    dimmed: root.failed
+    tooltipText: root.failed ? strings.t("tooltip.failed") : root.hasPower
       ? strings.t("tooltip.power").arg(root.cpuText).arg(root.memText).arg(root.powText)
       : strings.t("tooltip").arg(root.cpuText).arg(root.memText)
     onPressed: function(mouseButton) {
@@ -210,9 +240,9 @@ Panel {
       scale: button.pressScale
       horizontalItemAlignment: Grid.AlignHCenter
 
-      Piece { bit: 1; key: "cpu"; glyph: "󰍛"; value: root.cpu; label: root.cpuText }
-      Piece { bit: 2; key: "mem"; glyph: "\uEFC5"; value: root.mem; label: root.memText }
-      Piece { bit: 4; key: "pow"; glyph: "󱐋"; value: logic.clamp(root.watts / logic.fullWatts); label: root.powText; visible: root.hasPower }
+      Piece { bit: 1; key: "cpu"; glyph: "󰍛"; value: root.known ? root.cpu : 0; label: root.cpuText }
+      Piece { bit: 2; key: "mem"; glyph: "\uEFC5"; value: root.known ? root.mem : 0; label: root.memText }
+      Piece { bit: 4; key: "pow"; glyph: "󱐋"; value: root.known ? logic.clamp(root.watts / logic.fullWatts) : 0; label: root.powText; visible: root.hasPower }
     }
   }
 

@@ -4,11 +4,12 @@ CPU, memory and power draw in the [Omarchy](https://omarchy.org) bar, with a car
 
 ## Looks
 
-| Mode | Shows |
+| Mode | In the bar |
 |---|---|
-| `bars` | A level for each metric (default) |
-| `numbers` | `23%`, `74%`, `9W` |
-| `graphs` | The last minute of each |
+| `bars` (default) | <img src="screenshots/bars.png" width="450" alt="An icon and a level each for CPU, memory and power"> |
+| `numbers` | <img src="screenshots/numbers.png" width="450" alt="CPU 23%, memory 64%, power 9W"> |
+| `graphs`, the last minute | <img src="screenshots/graphs.png" width="450" alt="A small column graph each for CPU, memory and power"> |
+| Under high load | <img src="screenshots/high.png" width="450" alt="The three metrics as filled chips"> |
 
 Pick one in the card, or with:
 
@@ -20,6 +21,8 @@ A metric turns into a filled chip when it stays high for three samples: CPU at 8
 
 ## Use
 
+<img src="screenshots/card.png" width="400" alt="The card: CPU with a graph and a level for each core, memory, power, load, swap, disk, network, temperatures, the busiest apps, and the choice of look">
+
 Left click opens the card, right click opens btop. In the card: `1` `2` `3` or `←` `→` change the look, `B` opens btop, `Esc` closes.
 
 ## Install
@@ -29,7 +32,7 @@ git clone git@github.com:h0pped/omarchy-system-load.git ~/.config/omarchy/plugin
 omarchy bar put h0pped.system-load --before omarchy.agents
 ```
 
-The folder has to be called `h0pped.system-load`, the plugin's id. It needs `gcc`, for the sampler below, and `gawk`.
+The folder has to be called `h0pped.system-load`, the plugin's id. It needs `gcc`, for the sampler below, and `gawk`. Without `gcc` the bar shows `–` and says so when you point at it.
 
 After changing the code, run `omarchy restart shell`: the running shell keeps the old version of a plugin it has already loaded.
 
@@ -39,7 +42,7 @@ Reading files and drawing inside the shell are what cost, so it does little of e
 
 - `src/sampler.c` reads `/proc/stat`, `/proc/meminfo` and one power sensor every two seconds, outside the shell. It prints a line only when the bar should change, so the shell sleeps through the rest. It is built on first use into `~/.cache/h0pped.system-load`, takes about 0.005% of one core and 0.2 MB, and ends with the shell.
 - Changes under 4% CPU, 2% memory or 2 W aren't drawn, and small ones wait up to eight seconds. Large ones show at the next sample. The open card has the exact numbers.
-- Nothing runs while the bar is hidden, locked or under a fullscreen window.
+- Nothing runs while the screen is locked, nor while the bar is hidden or under a fullscreen window, unless the card is open there.
 - `src/collect.awk` gathers the card's details and only runs while the card is open or the pointer rests on the widget.
 
 All in all about 0.05% of one core on an M1 Air with bars or numbers. Graphs cost about twice that, as they have to be drawn again to move.
@@ -52,7 +55,7 @@ Power needs a sensor named "Total System Power", as on Apple silicon Macs. Witho
 tests/run
 ```
 
-Checks the logic, then both helpers against the machine it runs on. It needs `qt6-declarative`.
+Checks the logic, the widget on an invisible screen, then both helpers against the machine it runs on. It needs `qt6-declarative` and `sway`. `tests/screenshots` retakes the pictures above on an invisible screen, with made-up numbers; it also needs ImageMagick.
 
 ## Licence
 

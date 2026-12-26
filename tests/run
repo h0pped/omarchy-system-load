@@ -1,5 +1,6 @@
 #!/bin/bash
-# Every test: the logic, then the two helpers against this machine.
+# Every test: the logic, the widget on an invisible screen, then the two helpers
+# against this machine.
 cd "$(dirname "$0")" || exit 1
 testrunner=/usr/lib/qt6/bin/qmltestrunner
 for tool in $testrunner cc gawk; do
@@ -10,6 +11,14 @@ check() { if [[ $2 == true ]]; then echo "PASS $1"; else echo "FAIL $1"; failed=
 QT_QPA_PLATFORM=offscreen $testrunner -silent -input tst_logic.qml || failed=1
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# With caches of their own: one to build the sampler in, one that can't be.
+XDG_CACHE_HOME=$work/cache SUITE=states ./invisible widget.qml >"$work/states" & states=$!
+XDG_CACHE_HOME=/dev/null SUITE=broken ./invisible widget.qml >"$work/broken"; wait $states
+for suite in states broken; do
+  cat "$work/$suite"
+  grep -q '^DONE' "$work/$suite" && ! grep -qE 'FAIL|WARN|ERROR' "$work/$suite" || { echo "FAIL the $suite suite"; failed=1; }
+done
+
 cc -O2 -Wall -Wextra -Werror -o "$work/sampler" ../src/sampler.c -lm; check "the sampler builds without warnings" "$([[ $? == 0 ]] && echo true)"
 line=$(timeout 1 "$work/sampler" | head -1)
 check "the sampler speaks within a second: $line" "$([[ $line =~ ^1\ [0-9]+\ [0-9]+\ (-1|[0-9]+)\ [0-7]$ ]] && echo true)"
@@ -23,6 +32,21 @@ check "the sampler goes when its parent is killed" "$(kill -0 "$(cat "$work/pid"
 cp "$(command -v gawk)" "$work/a) b (c"; "$work/a) b (c" 'BEGIN { while (1) x++ }' & busy=$!
 report=$({ echo; sleep 2; echo; } | gawk -b -f ../src/collect.awk | awk '/^\.$/ { n++ } n == 1')
 kill $busy; wait $busy 2>/dev/null
+
+# Names with a path in them, as programs can give themselves.
+for name in /usr/bin/pathy slashy/3; do
+  bash -c 'printf %s "$1" >/proc/$$/comm; while :; do :; done' _ $name & named+=($!)
+done
+names=$({ echo; sleep 1; echo; } | gawk -b -f ../src/collect.awk | awk '/^\.$/ { n++ } n == 1')
+kill "${named[@]}"; wait "${named[@]}" 2>/dev/null
+check "a path goes by its last part" "$(grep -qP '^app\tpathy\t' <<<"$names" && echo true)"
+check "a numbered worker goes by its first" "$(grep -qP '^app\tslashy\t' <<<"$names" && echo true)"
+
+# The way out on a network with IPv6 only, from a list of routes made up here.
+iface=$(ls /sys/class/net | grep -vx lo | head -1)
+printf '%s 00 %s 00 fe80 00000400 1 0 00000003 %s\n' $(printf '0%.0s' {1..32}) $(printf '0%.0s' {1..32}) "$iface" >"$work/route6"
+sed "s#/proc/net/route#/dev/null#g; s#/proc/net/ipv6_route#$work/route6#g" ../src/collect.awk >"$work/collect.awk"
+check "traffic shows on a network with IPv6 only" "$({ echo; sleep 0.2; echo; } | gawk -b -f "$work/collect.awk" | grep -c ^net | sed 's/^[1-9].*/true/')"
 share=$(awk -F'\t' '$1 == "app" && $2 == "a) b (c" { print $3 }' <<<"$report")
 check "one busy core of $(nproc) is seen as $share%" "$(awk -v s="${share:-0}" -v n="$(nproc)" 'BEGIN { if (s > 80 / n && s < 105 / n) print "true" }')"
 check "the card gets every core" "$([[ $(awk -F'\t' '$1 == "cpu" { print NF - 2 }' <<<"$report") == $(nproc --all) ]] && echo true)"

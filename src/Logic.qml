@@ -84,6 +84,11 @@ QtObject {
     return out
   }
 
+  // How many to put in a row for even rows of at most `most`.
+  function perRow(count, most) {
+    return count <= most ? Math.max(1, count) : Math.ceil(count / Math.ceil(count / most))
+  }
+
   // "12.3 MB" from kB, as a number and its unit.
   function size(kb) {
     if (kb >= 1048576) return { value: kb / 1048576, decimals: 1, unit: "GB" }
