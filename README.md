@@ -28,7 +28,7 @@ Left click opens the card, right click opens btop. In the card: `1` `2` `3` or `
 ## Install
 
 ```bash
-git clone git@github.com:h0pped/omarchy-system-load.git ~/.config/omarchy/plugins/h0pped.system-load
+git clone https://github.com/h0pped/omarchy-system-load.git ~/.config/omarchy/plugins/h0pped.system-load
 omarchy bar put h0pped.system-load --before omarchy.agents
 ```
 
