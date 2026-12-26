@@ -30,6 +30,20 @@ ShellRoot {
       function() {
         check("the sampler was built and speaks", [w.known, w.failed, w.changes.length > 0], [true, false, true])
         check("nothing is gathered for a closed card", w.gathering, false)
+        w.take(sample(100000, 1, 1))
+        w.settings = { mode: "numbers", cpuHigh: "95", powerFull: 60 }
+        check("settings reach the sampler and the levels", [w.highs, w.logic.fullWatts], ["95 88 24", 60])
+      },
+      function() {},
+      function() {
+        check("the sampler starts over with new limits", [w.known, w.failures, w.changes[0].tick < 100], [true, 0, true])
+        w.take(sample(100000, 1, 1))
+        bar.sessionLocked = true
+        bar.sessionLocked = false
+      },
+      function() {},
+      function() {
+        check("a quick lock and unlock is no failure", [w.known, w.failures, w.changes[0].tick < 100], [true, 0, true])
         w.open()
       },
       function() {}, function() {},

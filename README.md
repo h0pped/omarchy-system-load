@@ -17,7 +17,22 @@ Pick one in the card, or with:
 omarchy bar set h0pped.system-load mode graphs
 ```
 
-A metric turns into a filled chip when it stays high for three samples: CPU at 85%, memory at 88%, power at 24 W. Those limits are at the top of `src/sampler.c`. A full power level stands for 30 W, set in `src/Logic.qml`.
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `mode` | `bars` | The look, as above |
+| `cpuHigh` | 85 | CPU counts as high from this many percent |
+| `memoryHigh` | 88 | Memory counts as high from this many percent |
+| `powerHigh` | 24 | Power counts as high from this many watts |
+| `powerFull` | 30 | The watts a full power level or graph stands for |
+
+A metric that stays high for three samples turns into a filled chip. The power defaults suit an M1 Air; for a machine that draws more, raise both:
+
+```bash
+omarchy bar set h0pped.system-load powerHigh 60
+omarchy bar set h0pped.system-load powerFull 90
+```
 
 ## Use
 
@@ -28,11 +43,12 @@ Left click opens the card, right click opens btop. In the card: `1` `2` `3` or `
 ## Install
 
 ```bash
-git clone https://github.com/h0pped/omarchy-system-load.git ~/.config/omarchy/plugins/h0pped.system-load
-omarchy bar put h0pped.system-load --before omarchy.agents
+omarchy plugin add https://github.com/h0pped/omarchy-system-load.git --enable
 ```
 
-The folder has to be called `h0pped.system-load`, the plugin's id. It needs `gcc`, for the sampler below, and `gawk`. Without `gcc` the bar shows `–` and says so when you point at it.
+It asks where to put the widget. To move it later: `omarchy bar move h0pped.system-load --before omarchy.agents`. To update it: `omarchy plugin update h0pped.system-load`, then `omarchy restart shell`.
+
+It needs `gcc`, for the sampler below, and `gawk`. Without `gcc` the bar shows `–` and says so when you point at it.
 
 After changing the code, run `omarchy restart shell`: the running shell keeps the old version of a plugin it has already loaded.
 

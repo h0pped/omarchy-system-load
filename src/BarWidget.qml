@@ -20,7 +20,7 @@ Panel {
   readonly property bool acceptsUnderFullscreen: true
   property bool underFullscreen: false
 
-  readonly property Logic logic: Logic {}
+  readonly property Logic logic: Logic { fullWatts: root.limit("powerFull") }
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -44,6 +44,10 @@ Panel {
   readonly property string cpuText: known ? percent(cpu) : "–"
   readonly property string memText: known ? percent(mem) : "–"
   readonly property string powText: known ? Commons.I18n.formatNumber(Math.round(watts)) + "W" : "–"
+
+  // Where a metric counts as high, for the sampler.
+  readonly property string highs: [limit("cpuHigh"), limit("memoryHigh"), limit("powerHigh")].join(" ")
+  function limit(name) { return logic.limit(name, setting(name, undefined)) }
 
   function percent(share) { return Commons.I18n.formatNumber(Math.round(share * 100)) + "%" }
 
@@ -71,15 +75,27 @@ Panel {
   readonly property bool locked: !!(bar && bar.sessionLocked)
   readonly property bool awake: !locked && (opened || !(underFullscreen || (bar && bar.barHidden)))
 
+  // One that is told to stop takes a moment, and only then can the next start.
+  // Its end is expected; any other is a failure.
+  readonly property bool wanted: awake && !failed
+  property bool stopping: false
+  function stopSampler() { if (sampler.running) stopping = true }
+  onWantedChanged: if (!wanted) stopSampler()
+  onHighsChanged: stopSampler()
+
   Process {
-    running: root.awake && !root.failed
+    id: sampler
+    running: root.wanted && !root.stopping
     // Builds it first if there is no build yet, or one older than the source.
     command: ["sh", "-c", 'dir=${XDG_CACHE_HOME:-$HOME/.cache}/h0pped.system-load; '
       + '[ "$dir/sampler" -nt "$1" ] || { mkdir -p "$dir" && cc -O2 -o "$dir/new.$$" "$1" -lm && mv "$dir/new.$$" "$dir/sampler"; }; '
-      + 'exec "$dir/sampler"', "sh", root.file("sampler.c")]
+      + 'shift; exec "$dir/sampler" "$@"', "sh", root.file("sampler.c")].concat(root.highs.split(" "))
     // It counts its samples from zero again.
     onStarted: root.changes.length = 0
-    onExited: if (root.awake) root.fail()
+    onExited: {
+      if (root.stopping) Qt.callLater(function() { root.stopping = false })
+      else if (root.wanted) root.fail()
+    }
     stdout: SplitParser {
       onRead: function(line) {
         var sample = logic.parseSample(line)

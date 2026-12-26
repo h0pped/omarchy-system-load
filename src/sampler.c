@@ -4,8 +4,9 @@
 //
 //   tick cpu% memory% watts hot      (watts is -1 without a sensor)
 //
-// `hot` adds up 1 for CPU, 2 for memory and 4 for power. BarWidget.qml builds
-// this on first use.
+// `hot` adds up 1 for CPU, 2 for memory and 4 for power. Where each of them
+// starts comes as arguments: CPU %, memory %, watts. BarWidget.qml builds this
+// on first use.
 #include <fcntl.h>
 #include <math.h>
 #include <signal.h>
@@ -23,8 +24,8 @@ static const double band[COUNT] = { 4, 2, 2 };
 // One this many times larger shows at once; the ones in between wait until the
 // last redraw is a few samples old.
 enum { LARGE = 3, PATIENCE = 4 };
-// Hot from here on, and by how much it has to fall to calm down.
-static const double limit[COUNT] = { 85, 88, 24 }, slack[COUNT] = { 5, 5, 1.5 };
+// How far below its limit something hot has to fall to calm down.
+static const double slack[COUNT] = { 5, 5, 1.5 };
 
 static char buffer[4096];
 
@@ -62,7 +63,11 @@ static void rest(long ms) {
   nanosleep(&t, NULL);
 }
 
-int main(void) {
+int main(int count, char **args) {
+  if (count != 1 + COUNT) return 2;
+  double limit[COUNT];
+  for (int i = 0; i < COUNT; i++) limit[i] = strtod(args[1 + i], NULL);
+
   // Go when the shell goes, and let the kernel wake this together with others.
   prctl(PR_SET_PDEATHSIG, SIGTERM);
   prctl(PR_SET_TIMERSLACK, 50000000);

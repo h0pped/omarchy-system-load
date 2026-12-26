@@ -6,10 +6,25 @@ QtObject {
   readonly property var modes: ["bars", "numbers", "graphs"]
   readonly property int step: 2000        // ms between two samples, as in sampler.c
   readonly property int capacity: 31      // a minute of history
-  readonly property int fullWatts: 30     // what a full power level stands for
+  property real fullWatts: 30             // what a full power level stands for
 
   function mode(value) {
     return modes.indexOf(value) < 0 ? modes[0] : value
+  }
+
+  // The numbers that can be set, as listed in manifest.json too: what each is
+  // without a setting, and how far it can go.
+  readonly property var limits: ({
+    cpuHigh: [85, 10, 100],
+    memoryHigh: [88, 10, 100],
+    powerHigh: [24, 2, 1000],
+    powerFull: [30, 5, 1000]
+  })
+
+  // A setting may be a number or, from `omarchy bar set`, the text of one.
+  function limit(name, value) {
+    var range = limits[name], n = parseFloat(value)
+    return isFinite(n) ? Math.min(range[2], Math.max(range[1], n)) : range[0]
   }
 
   function clamp(value) {

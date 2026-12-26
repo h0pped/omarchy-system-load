@@ -3,7 +3,7 @@
 # against this machine.
 cd "$(dirname "$0")" || exit 1
 testrunner=/usr/lib/qt6/bin/qmltestrunner
-for tool in $testrunner cc gawk; do
+for tool in $testrunner cc gawk jq; do
   command -v $tool >/dev/null || { echo "These tests need $tool."; exit 1; }
 done
 failed=0
@@ -20,11 +20,13 @@ for suite in states broken; do
 done
 
 cc -O2 -Wall -Wextra -Werror -o "$work/sampler" ../src/sampler.c -lm; check "the sampler builds without warnings" "$([[ $? == 0 ]] && echo true)"
-line=$(timeout 1 "$work/sampler" | head -1)
+# Meanwhile: memory is surely above 10%, and nothing here draws 1000 W.
+timeout 5 "$work/sampler" 100 10 1000 >"$work/low" & low=$!
+line=$(timeout 1 "$work/sampler" 85 88 24 | head -1)
 check "the sampler speaks within a second: $line" "$([[ $line =~ ^1\ [0-9]+\ [0-9]+\ (-1|[0-9]+)\ [0-7]$ ]] && echo true)"
 
 # It must not outlive the shell. A stand-in parent is killed outright.
-bash -c '"$0" >/dev/null & echo $! >"$1"; wait' "$work/sampler" "$work/pid" & parent=$!
+bash -c '"$0" 85 88 24 >/dev/null & echo $! >"$1"; wait' "$work/sampler" "$work/pid" & parent=$!
 sleep 0.5; kill -9 $parent; wait $parent 2>/dev/null; sleep 0.2
 check "the sampler goes when its parent is killed" "$(kill -0 "$(cat "$work/pid")" 2>/dev/null || echo true)"
 
@@ -51,6 +53,10 @@ share=$(awk -F'\t' '$1 == "app" && $2 == "a) b (c" { print $3 }' <<<"$report")
 check "one busy core of $(nproc) is seen as $share%" "$(awk -v s="${share:-0}" -v n="$(nproc)" 'BEGIN { if (s > 80 / n && s < 105 / n) print "true" }')"
 check "the card gets every core" "$([[ $(awk -F'\t' '$1 == "cpu" { print NF - 2 }' <<<"$report") == $(nproc --all) ]] && echo true)"
 check "the card gets five apps" "$([[ $(grep -c '^app' <<<"$report") == 5 ]] && echo true)"
+
+wait $low
+check "a limit that was set makes memory high after three samples: $(tail -1 "$work/low")" "$([[ $(head -1 "$work/low") == *" 0" ]] && (( $(tail -1 "$work/low" | cut -d' ' -f5) & 2 )) && echo true)"
+check "manifest.json and Logic.qml have the same limits" "$(jq -r '.barWidget | .defaults as $d | .schema[] | select(.type == "integer") | "\(.key): [\($d[.key]), \(.min), \(.max)]\(if .defaultValue == $d[.key] then "" else "!" end)"' ../manifest.json | while read -r l; do grep -qF "$l" ../src/Logic.qml || echo "$l"; done | grep -q . || echo true)"
 
 (( failed )) && echo "Some tests failed." || echo "All tests passed."
 exit $failed

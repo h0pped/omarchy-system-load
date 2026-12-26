@@ -19,6 +19,19 @@ TestCase {
       ["bars", "numbers", "graphs", "bars", "bars", "bars", "bars"])
   }
 
+  function test_limits_can_be_set() {
+    same([95, "95", 87.5, 5, 400, "abc", "", undefined, null, true, {}].map(function(v) { return logic.limit("cpuHigh", v) }),
+      [95, 95, 87.5, 10, 100, 85, 85, 85, 85, 85, 85])
+    same(["memoryHigh", "powerHigh", "powerFull"].map(function(n) { return logic.limit(n) }), [88, 24, 30])
+  }
+
+  function test_the_power_graph_follows_its_full_level() {
+    same(logic.samples([change(1, 0)], "pow", 1), [0.5])
+    logic.fullWatts = 60
+    same(logic.samples([change(1, 0)], "pow", 1), [0.25])
+    logic.fullWatts = 30
+  }
+
   function test_reads_a_sample() {
     same(logic.parseSample("7 23 70 9 5"), { tick: 7, cpu: 0.23, mem: 0.7, watts: 9, hot: 5 })
     same(logic.parseSample("1 0 0 -1 0").watts, -1)
