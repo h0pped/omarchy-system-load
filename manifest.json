@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "h0pped.system-load",
+  "name": "System Load",
+  "version": "1.0.0",
+  "author": "h0pped",
+  "description": "CPU, memory and power draw in the bar, as levels, numbers or graphs",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "src/BarWidget.qml" },
+  "barWidget": {
+    "displayName": "System Load",
+    "description": "CPU, memory and power draw in the bar, as levels, numbers or graphs",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

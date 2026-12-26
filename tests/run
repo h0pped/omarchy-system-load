@@ -1,0 +1,32 @@
+#!/bin/bash
+# Every test: the logic, then the two helpers against this machine.
+cd "$(dirname "$0")" || exit 1
+testrunner=/usr/lib/qt6/bin/qmltestrunner
+for tool in $testrunner cc gawk; do
+  command -v $tool >/dev/null || { echo "These tests need $tool."; exit 1; }
+done
+failed=0
+check() { if [[ $2 == true ]]; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
+QT_QPA_PLATFORM=offscreen $testrunner -silent -input tst_logic.qml || failed=1
+
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+cc -O2 -Wall -Wextra -Werror -o "$work/sampler" ../src/sampler.c -lm; check "the sampler builds without warnings" "$([[ $? == 0 ]] && echo true)"
+line=$(timeout 1 "$work/sampler" | head -1)
+check "the sampler speaks within a second: $line" "$([[ $line =~ ^1\ [0-9]+\ [0-9]+\ (-1|[0-9]+)\ [0-7]$ ]] && echo true)"
+
+# It must not outlive the shell. A stand-in parent is killed outright.
+bash -c '"$0" >/dev/null & echo $! >"$1"; wait' "$work/sampler" "$work/pid" & parent=$!
+sleep 0.5; kill -9 $parent; wait $parent 2>/dev/null; sleep 0.2
+check "the sampler goes when its parent is killed" "$(kill -0 "$(cat "$work/pid")" 2>/dev/null || echo true)"
+
+# One core kept busy by a process with an awkward name.
+cp "$(command -v gawk)" "$work/a) b (c"; "$work/a) b (c" 'BEGIN { while (1) x++ }' & busy=$!
+report=$({ echo; sleep 2; echo; } | gawk -b -f ../src/collect.awk | awk '/^\.$/ { n++ } n == 1')
+kill $busy; wait $busy 2>/dev/null
+share=$(awk -F'\t' '$1 == "app" && $2 == "a) b (c" { print $3 }' <<<"$report")
+check "one busy core of $(nproc) is seen as $share%" "$(awk -v s="${share:-0}" -v n="$(nproc)" 'BEGIN { if (s > 80 / n && s < 105 / n) print "true" }')"
+check "the card gets every core" "$([[ $(awk -F'\t' '$1 == "cpu" { print NF - 2 }' <<<"$report") == $(nproc --all) ]] && echo true)"
+check "the card gets five apps" "$([[ $(grep -c '^app' <<<"$report") == 5 ]] && echo true)"
+
+(( failed )) && echo "Some tests failed." || echo "All tests passed."
+exit $failed
