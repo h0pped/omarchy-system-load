@@ -11,13 +11,31 @@ check() { if [[ $2 == true ]]; then echo "PASS $1"; else echo "FAIL $1"; failed=
 QT_QPA_PLATFORM=offscreen $testrunner -silent -input tst_logic.qml || failed=1
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-# With caches of their own: one to build the sampler in, one that can't be.
+# An impostor waits where the build was once kept, newer than the source. It must
+# not run, neither beside a compiler that works nor beside one that doesn't.
+mkdir -p "$work/cache/h0pped.system-load" "$work/bin"
+printf '#!/bin/sh\ntouch "%s"\necho 1 50 50 5 0\nexec sleep 60\n' "$work/fooled" >"$work/cache/h0pped.system-load/sampler"
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/cc"
+chmod +x "$work/cache/h0pped.system-load/sampler" "$work/bin/cc"
 XDG_CACHE_HOME=$work/cache SUITE=states ./invisible widget.qml >"$work/states" & states=$!
-XDG_CACHE_HOME=/dev/null SUITE=broken ./invisible widget.qml >"$work/broken"; wait $states
+BIN=$work/bin XDG_CACHE_HOME=$work/cache SUITE=broken ./invisible widget.qml >"$work/broken"; wait $states
 for suite in states broken; do
   cat "$work/$suite"
   grep -q '^DONE' "$work/$suite" && ! grep -qE 'FAIL|WARN|ERROR' "$work/$suite" || { echo "FAIL the $suite suite"; failed=1; }
 done
+check "a build from elsewhere is never run" "$([[ ! -e $work/fooled ]] && echo true)"
+
+# How it is built and started, in a folder of its own.
+mkdir "$work/run"
+line=$(XDG_RUNTIME_DIR=$work/run timeout 2 sh ../src/sampler.sh 85 88 24 | head -1)
+check "it is built and speaks: $line" "$([[ $line =~ ^1\  ]] && echo true)"
+XDG_RUNTIME_DIR=$work/run sh ../src/sampler.sh 100 100 1000 >/dev/null & started=$!
+sleep 1
+check "it goes by its name" "$([[ $(cat /proc/$started/comm) == sampler ]] && echo true)"
+check "nothing of the build is left while it runs" "$([[ -z $(ls -A "$work/run") ]] && echo true)"
+kill $started; wait $started 2>/dev/null
+PATH=$work/bin:$PATH XDG_RUNTIME_DIR=$work/run timeout 2 sh ../src/sampler.sh 85 88 24 >"$work/none"; status=$?
+check "a failed build runs nothing and leaves nothing" "$([[ $status == 1 && ! -s $work/none && -z $(ls -A "$work/run") ]] && echo true)"
 
 cc -O2 -Wall -Wextra -Werror -o "$work/sampler" ../src/sampler.c -lm; check "the sampler builds without warnings" "$([[ $? == 0 ]] && echo true)"
 # Laptops with batteries of their own making, in $work/$sys.

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "h0pped.system-load",
   "name": "System Load",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "h0pped",
   "license": "MIT",
   "description": "CPU, memory and power draw in the bar, as levels, numbers or graphs",

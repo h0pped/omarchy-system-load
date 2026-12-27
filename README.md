@@ -56,7 +56,7 @@ After changing the code, run `omarchy restart shell`: the running shell keeps th
 
 Reading files and drawing inside the shell are what cost, so it does little of either.
 
-- `src/sampler.c` reads `/proc/stat`, `/proc/meminfo` and a power sensor every two seconds, outside the shell. It prints a line only when the bar should change, so the shell sleeps through the rest. It is built on first use into `~/.cache/h0pped.system-load`, takes about 0.005% of one core and 0.2 MB, and ends with the shell.
+- `src/sampler.c` reads `/proc/stat`, `/proc/meminfo` and a power sensor every two seconds, outside the shell. It prints a line only when the bar should change, so the shell sleeps through the rest. `src/sampler.sh` builds it at each start, in a private temporary folder that is deleted before it runs, so no built program is kept or reused. That takes a fraction of a second. If the build fails, nothing runs. The sampler takes about 0.005% of one core and 0.2 MB, and ends with the shell.
 - Changes under 4% CPU, 2% memory or 2 W aren't drawn, and small ones wait up to eight seconds. Large ones show at the next sample. The open card has the exact numbers.
 - Nothing runs while the screen is locked, nor while the bar is hidden or under a fullscreen window, unless the card is open there.
 - `src/collect.awk` gathers the card's details and only runs while the card is open or the pointer rests on the widget.
@@ -75,10 +75,9 @@ It has been used on an M1 Air only. The battery part is tested with made-up batt
 
 ```bash
 omarchy plugin remove h0pped.system-load
-rm -r ~/.cache/h0pped.system-load
 ```
 
-The second line deletes the built sampler. Nothing else is left behind.
+Nothing is left behind, unless you had a version before 1.1.1. Those kept the built sampler, which is no longer used: `rm -r ~/.cache/h0pped.system-load` deletes it.
 
 ## Tests
 

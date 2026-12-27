@@ -86,10 +86,8 @@ Panel {
   Process {
     id: sampler
     running: root.wanted && !root.stopping
-    // Builds it first if there is no build yet, or one older than the source.
-    command: ["sh", "-c", 'dir=${XDG_CACHE_HOME:-$HOME/.cache}/h0pped.system-load; '
-      + '[ "$dir/sampler" -nt "$1" ] || { mkdir -p "$dir" && cc -O2 -o "$dir/new.$$" "$1" -lm && mv "$dir/new.$$" "$dir/sampler"; }; '
-      + 'shift; exec "$dir/sampler" "$@"', "sh", root.file("sampler.c")].concat(root.highs.split(" "))
+    // Builds it first, each time, and runs nothing if that fails.
+    command: ["sh", root.file("sampler.sh")].concat(root.highs.split(" "))
     // It counts its samples from zero again.
     onStarted: root.changes.length = 0
     onExited: {

@@ -5,8 +5,8 @@
 //   tick cpu% memory% watts hot      (watts is -1 when nothing measures them)
 //
 // `hot` adds up 1 for CPU, 2 for memory and 4 for power. Where each of them
-// starts comes as arguments: CPU %, memory %, watts. BarWidget.qml builds this
-// on first use.
+// starts comes as arguments: CPU %, memory %, watts. sampler.sh builds this
+// at each start.
 #include <dirent.h>
 #include <fcntl.h>
 #include <math.h>
@@ -127,6 +127,8 @@ int main(int count, char **args) {
   double limit[COUNT] = { 85, 88, 24 };
   for (int i = 0; i < COUNT && i + 1 < count; i++) limit[i] = strtod(args[1 + i], NULL);
 
+  // It is started by a number, see sampler.sh, which would be its name too.
+  prctl(PR_SET_NAME, "sampler");
   // Go when the shell goes, and let the kernel wake this together with others.
   prctl(PR_SET_PDEATHSIG, SIGTERM);
   prctl(PR_SET_TIMERSLACK, 50000000);
